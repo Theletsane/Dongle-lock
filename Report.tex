@@ -1,0 +1,726 @@
+% ============================================
+% DONGLE LOCK SYSTEM REPORT - IEEE FORMAT
+% ============================================
+\documentclass[conference]{IEEEtran}
+
+% ---------- Packages ----------
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+
+% ---------- Setup ----------
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+% ---------- Code Formatting ----------
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{gray!5},
+    frame=single,
+    breaklines=true,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{teal},
+    showstringspaces=false,
+    captionpos=b
+}
+
+% ============================================
+% DOCUMENT START
+% ============================================
+\begin{document}
+
+% ---------- Title Page ----------
+\begin{titlepage}
+    \centering
+    \vspace*{3cm}
+    {\Huge \textbf{Dongle Lock System}}\\[1cm]
+    {\Large \textbf{EEE3095S: Embedded Systems II}}\\[0.3cm]
+    {\large CS Class Project 2025}\\[0.5cm]
+    {\large Due: 24 October 23h59}\\[2cm]
+
+    {\Large \textbf{Student:} Itumeleng Theletsane}\\[0.3cm]
+    {\Large \textbf{Student Number:} THLUTI003}\\[2cm]
+
+    {\Large Department of Electrical Engineering}\\[0.3cm]
+    {\Large University of Cape Town}\\[2cm]
+
+    {\large \today}\\[1cm]
+
+    \vfill
+\end{titlepage}
+
+% ---------- Table of Contents ----------
+
+
+% ============================================
+% 1. INTRODUCTION
+% ============================================
+\section{Introduction}
+
+This project focuses on the development of a communication system between a PC application and an STM32 microcontroller for the Dongle Lock system. The design emphasizes clarity, modularity, and reliability, using a text-based communication protocol and a PyQt5-based graphical interface.
+
+\subsection{Communication Protocol}
+A text-based protocol offers several advantages for this type of project. It is human-readable and easy to debug, allowing developers to view and verify communication directly using tools such as a serial monitor or terminal, without requiring specialized decoding software. Because commands and responses are written in plain text, development and testing of both the PC GUI and the STM32 firmware are greatly simplified. 
+
+The format is also flexible and easily extensible, allowing new commands to be added later without redesigning the entire communication system. Additionally, text-based messages are language-independent, enabling seamless communication between different programming environments such as Python on the PC side and C on the STM32 side. Overall, this approach balances simplicity, clarity, and reliability, making it ideal for a small embedded-to-PC project like the Dongle Lock system.
+
+\subsection{Graphical Interface Development (PyQt5)}
+Using PyQt5 in this project provides a powerful and flexible way to build an interactive and responsive graphical interface for communicating with the STM32 microcontroller. Its event-driven architecture and signal–slot mechanism make it ideal for handling UART communication events, button presses, and live status updates without freezing the user interface. 
+
+With PyQt5, complex elements such as Snackbar notifications, smooth fade animations, and dynamic page transitions between the Connect, Home, and Disconnect screens are straightforward to implement and maintain. The framework’s modern widgets and support for asynchronous operations allow the interface to remain clean, professional, and stable while executing serial communication tasks such as sending or updating code on the STM32. Overall, PyQt5 combines the simplicity of Python with the efficiency and visual quality of the Qt framework, making it perfectly suited for this embedded control GUI.
+
+\subsection{Work Distribution}
+All stages of development, including system design, coding, debugging, and testing, were carried out solely by me. I was responsible for designing the PyQt5 graphical user interface, implementing UART communication with the STM32 microcontroller, integrating the Snackbar notification system, and ensuring proper interaction between the Connect, Home, and Disconnect pages. Additionally, I handled all documentation, code optimization, and testing of the final system to ensure reliable performance.
+
+\subsection*{Report Structure}
+\begin{itemize}
+    \item Section 2 – Requirements and Message Protocol
+    \item Section 3 – Specification and Design
+    \item Section 4 – Implementation
+    \item Section 5 – Validation and Performance
+    \item Section 6 – Conclusion
+\end{itemize}
+
+% ============================================
+% ADD YOUR NEXT SECTIONS BELOW
+% ============================================
+
+\newpage
+% ============================================
+\section{Requirements and Message Protocol}
+
+\subsection{System Requirements}
+
+\subsubsection{PC GUI Application Requirements}
+
+\paragraph{Connection Management}
+The GUI shall establish and manage serial communication with the STM32 dongle.
+\begin{itemize}
+    \item Display a "Connect Dongle" interface on startup.
+    \item Send a \texttt{CONNECT} command when the user clicks "Connect".
+    \item Display connection status: Connected / Disconnected / Offline.
+    \item Support graceful connection failure with retry mechanism.
+    \item Provide offline mode when the dongle is unavailable.
+    \item Monitor connection health in real-time via background thread.
+    \item Detect and handle physical disconnection (USB unplugged).
+\end{itemize}
+\textbf{Success Criteria:} Connection established within 2 seconds; failure detected within 1.5 seconds; automatic UI updates on disconnection within 1 second.
+
+\paragraph{Code Storage and Retrieval}
+\begin{itemize}
+    \item Provide three independent code storage slots (Code 1, 2, 3).
+    \item Support code lengths up to 50 characters.
+    \item Check if code exists before requesting from dongle.
+    \item Retrieve existing codes automatically to clipboard; provide entry interface if empty.
+    \item Allow editing of existing codes with validation before transmission.
+    \item Display a paper tab for quick clipboard copy on hover.
+\end{itemize}
+\textbf{Success Criteria:} Retrieval < 500ms, storage < 2s, immediate clipboard update, visual feedback for all operations.
+
+\paragraph{User Feedback and Notifications}
+\begin{itemize}
+    \item Display color-coded connection status: Green = Connected, Red = Disconnected, Orange = Offline.
+    \item Show snackbar notifications for all operations (e.g., "Code saved", "Code copied").
+    \item Animate UI elements smoothly; hover effects on interactive elements.
+\end{itemize}
+\textbf{Success Criteria:} Notifications visible for 3 seconds; animations smooth (~60 FPS); clear operation feedback.
+
+\paragraph{Disconnection and Exit}
+\begin{itemize}
+    \item "Disconnect" button returns to connection page.
+    \item "Disconnect and Exit" button closes the application.
+    \item Send \texttt{DISCONNECT} command before closing.
+    \item Clear clipboard on exit.
+    \item Display a 10-second countdown before exit; allow reconnection during countdown.
+    \item Show brief "GoodBye" message on final exit.
+\end{itemize}
+\textbf{Success Criteria:} Clean disconnection; no orphaned processes; adequate countdown for user decision.
+
+\subsubsection{STM32 Embedded Application Requirements}
+
+\paragraph{Serial Communication}
+\begin{itemize}
+    \item Configure UART1 at 115200 bps, 8N1 format.
+    \item Interrupt-driven byte reception.
+    \item Line-buffered command reception; support up to 50 characters.
+    \item Parse and validate all incoming commands.
+    \item Send appropriate responses; handle malformed commands gracefully.
+\end{itemize}
+\textbf{Success Criteria:} Command reception < 100ms, no data loss, buffer overflow protection active.
+
+\paragraph{Code Storage Management}
+\begin{itemize}
+    \item Store up to three access codes in \texttt{char loaded\_strings[3][50]}.
+    \item Validate positions (1–3); bounds checking on all array access.
+    \item Null-terminate all stored strings; allow overwriting.
+\end{itemize}
+\textbf{Success Criteria:} No buffer overflows; stored codes retrievable exactly; position validation prevents out-of-bounds access.
+
+\paragraph{Visual Feedback (LEDs)}
+\begin{itemize}
+    \item Five LED states:
+    \begin{itemize}
+        \item WAITING: Alternating pattern (600ms)
+        \item CONNECTED: Quick pulse sequence
+        \item FOUND\_CODE: Steady center LEDs
+        \item NOT\_FOUND: Sweeping single LED (200ms interval)
+        \item ERROR: Rapid flash (150ms interval)
+    \end{itemize}
+    \item Non-blocking LED updates using \texttt{HAL\_GetTick()}.
+    \item Control 8 LEDs on GPIOB pins 0–7.
+\end{itemize}
+\textbf{Success Criteria:} Distinct LED patterns, smooth animations, no blocking of UART communication.
+
+\paragraph{LCD Display}
+\begin{itemize}
+    \item Display "Dongle Lock" on power-up.
+    \item Show connection status: "Waiting for PC...", "Connected", "Disconnected".
+    \item Display code save confirmation: Line 1: "Code Saved", Line 2: code string.
+\end{itemize}
+\textbf{Success Criteria:} Updates < 50ms; text visible and formatted; 16-character limit respected.
+
+\paragraph{Optional Enhancements}
+\begin{itemize}
+    \item Button input via PA0–PA3, interrupt-driven with software debouncing; sends \texttt{BTNn} events.
+    \item Analog inputs via PA5–PA6 using ADC1; continuous conversion; store values in volatile variables.
+    \item Bulk code retrieval for debugging (\texttt{GET\_STRINGS} command).
+\end{itemize}
+
+\subsection{Message Protocol}
+
+\subsubsection{Protocol Design Principles}
+\begin{itemize}
+    \item ASCII-based, line-oriented over UART.
+    \item Human-readable for debugging.
+    \item Synchronous request-response pattern; stateful.
+    \item Case-sensitive; parameters space-delimited.
+    \item Maximum message length: 50 characters (including CRLF).
+\end{itemize}
+
+\subsubsection{Physical Layer}
+\begin{itemize}
+    \item Baud rate: 115200, 8N1, no flow control.
+    \item PC ↔ STM32 via USB (virtual COM port).
+    \item PC timeout: 1000ms; STM32 processes commands non-blocking.
+    \item Expected round-trip time: 100–300ms under normal conditions.
+\end{itemize}
+
+\subsubsection{Command Reference}
+
+\paragraph{CONNECT}
+\begin{itemize}
+    \item Purpose: Establish connection session between PC and STM32.
+    \item PC Command: \texttt{CONNECT\r\n}
+    \item STM32 Response: \texttt{CONNECTED\r\n}
+    \item STM32 Behavior: Update LCD to "Connected", set LED state, execute pulse animation.
+    \item Example:
+\begin{verbatim}
+PC: CONNECT\r\n
+STM: CONNECTED\r\n
+\end{verbatim}
+\end{itemize}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{connect_protocol.png}
+    \caption{This diagram demonstrates the connect protocol.}
+    \label{fig:Connect_protocol}
+\end{figure}
+
+\paragraph{GET\_CODE $<n>$}
+\begin{itemize}
+    \item Purpose: Retrieve a stored code from slot $n$ (1–3).
+    \item PC Command: \texttt{GET\_CODE <n>\r\n}
+    \item STM32 Response:
+        \begin{itemize}
+            \item Code exists: returns code string, LED state FOUND\_CODE
+            \item Empty slot or invalid: \texttt{EMPTY\_\_}, LED state NOT\_FOUND
+        \end{itemize}
+    \item Example:
+\begin{verbatim}
+PC: GET_CODE 1\r\n
+STM: MyPassword123\r\n
+PC: GET_CODE 2\r\n
+STM: EMPTY__\r\n
+\end{verbatim}
+\end{itemize}
+
+\paragraph{Code $<code\_string> <n>$}
+\begin{itemize}
+    \item Purpose: Store a new code or update an existing code in slot $n$.
+    \item PC Command: \texttt{Code <code\_string> <n>\r\n}
+    \item STM32 Response:
+        \begin{itemize}
+            \item Success: \texttt{Saved code!\r\n}
+            \item Invalid position: \texttt{ERROR: Invalid position\r\n}
+            \item Invalid format: \texttt{ERROR: Invalid format\r\n}
+        \end{itemize}
+    \item STM32 Behavior: Validate position, store string, null-terminate, update LCD + LEDs.
+    \item Example:
+\begin{verbatim}
+PC: Code SecretPass456 1\r\n
+STM: Saved code!\r\n
+\end{verbatim}
+\end{itemize}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{code_store.png}
+    \caption{Storing or updating a code in a slot.}
+    \label{fig:Store_protocol}
+\end{figure}
+
+\paragraph{DISCONNECT}
+\begin{itemize}
+    \item Purpose: Close connection session gracefully.
+    \item PC Command: \texttt{DISCONNECT\r\n}
+    \item STM32 Response: \texttt{GoodBye\r\n}, 5s delay showing message.
+    \item Behavior: Reset connection state, update LCD + LEDs.
+\end{itemize}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{disconnect.png}
+    \caption{Protocol for disconnecting gracefully.}
+    \label{fig:Disconnect_protocol}
+\end{figure}
+\paragraph{GET\_STRINGS}
+\begin{itemize}
+    \item Purpose: Retrieve all three codes in a single operation (for debugging or future use).
+    \item PC Command: \texttt{GET\_STRINGS\r\n}
+    \item STM32 Response: All three codes followed by \texttt{END\_OF\_STRINGS\r\n}.
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{get_strings.png}
+    \caption{Protocol for retrieving all stored strings in a single operation.}
+    \label{fig:Get_strings_protocol}
+\end{figure}
+\end{itemize}
+
+
+
+\newpage
+\section{Specification and Design}
+% TODO: Add diagrams, FSMs, and design explanation.
+\subsection{Overall system design}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{Overall_System_Description.png}
+    \caption{Overall system design.}
+    \label{fig:System_design}
+\end{figure}
+\newpage
+\subsection{Hardware design summary}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\linewidth]{STM32_Dongle_Design.png}
+    \caption{Hardware design summary.}
+    \label{fig:Hardware_summary}
+\end{figure}
+\newpage
+\subsection{Hardware Circuit design}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{stm_flowchart_1.png}
+    \caption{Hardware circuit flowchart - Part 1.}
+    \label{fig:stm_flowchart_1}
+\end{figure}
+
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{stm_flowchart_2.png}
+    \caption{Hardware circuit flowchart - Part 2.}
+    \label{fig:stm_flowchart_2}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{stm_flowchart_3.png}
+    \caption{Hardware circuit flowchart - Part 3.}
+    \label{fig:stm_flowchart_3}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{stm_flowchart_4.png}
+    \caption{Hardware circuit flowchart - Part 4.}
+    \label{fig:stm_flowchart_4}
+\end{figure}
+\newpage
+\subsection{Software flow chart summary}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{Software_Design_Diagrams.png}
+    \caption{Summary of the GUI flow.}
+    \label{fig:Gui_summary}
+\end{figure}
+\newpage
+\subsection{Full GUI flowchart}
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{pc_software_flowchart_0.png}
+    \caption{Full GUI flowchart - Part 0.}
+    \label{fig:pc_software_flowchart_0}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{pc_software_flowchart.png}
+    \caption{Full GUI flowchart - Main sequence.}
+    \label{fig:pc_software_flowchart_main}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\linewidth]{application_layer.png}
+    \caption{Application layer design for the PC GUI.}
+    \label{fig:application_layer}
+\end{figure}
+\newpage
+
+% ============================================
+\section{Implementation}
+This section provides detailed explanations of key implementation aspects with code snippets from the actual source files.
+
+% ============================================
+\subsection{PC GUI Implementation (Python/PyQt5)}
+
+\subsubsection{UART Protocol Class}
+The \texttt{UART\_Protocol} class in \texttt{HomePage.py} manages serial communication:
+
+\begin{lstlisting}[language=Python, caption={UART\_Protocol class in HomePage.py}]
+class UART_Protocol:
+    SERIAL_PORT = 'COM6'
+    BAUD_RATE = 115200
+    TIMEOUT = 1
+
+    def __init__(self, port=SERIAL_PORT, baudrate=BAUD_RATE, timeout=TIMEOUT):
+        self.ser = None
+        self.status = False
+        self.port = port
+        self.baudrate = baudrate
+        self.timeout = timeout
+        try:
+            self.ser = serial.Serial(port, baudrate, timeout=timeout)
+            print(f"Connected to {port} at {baudrate} baud")
+            self.status = True
+        except serial.SerialException as e:
+            print(f"Failed to open {port}: {e}")
+            self.ser = None
+\end{lstlisting}
+
+\textbf{Key Design Decisions:}
+\begin{itemize}
+    \item \textbf{Graceful Failure}: Allows the application to start even without hardware connected.
+    \item \textbf{Port Configuration}: Default COM6 (Windows); configurable for user system.
+    \item \textbf{Timeout Setting}: 1-second timeout prevents hanging operations.
+\end{itemize}
+
+\subsubsection{Connection Establishment}
+
+\begin{lstlisting}[language=Python, caption={Handshake connection method}]
+def connect_to_stm(self):
+    if not self.ser or not self.ser.is_open:
+        print("Serial port not available")
+        self.ser = serial.Serial(self.port, self.baudrate, timeout=self.timeout)
+    
+    try:
+        print("Sending message CONNECT to STM32...")
+        self.ser.write(b"CONNECT\r\n")
+        time.sleep(1)
+        line = self.ser.readline().decode().strip()
+        print(f"STM32: {line}")
+        if line == "CONNECTED":
+            print("Connection established with STM32!")
+            self.status = True
+            return True
+        else:
+            return False
+    except (PermissionError, OSError) as e:
+        print(f"Error connecting: {e}")
+        return False
+\end{lstlisting}
+
+\textbf{Implementation Details:}
+\begin{itemize}
+    \item Attempts to reopen serial port if closed.
+    \item Synchronous communication using \texttt{time.sleep(1)}.
+    \item Accepts only "CONNECTED" as valid response.
+    \item Catches hardware-level exceptions.
+\end{itemize}
+
+\subsubsection{Code Retrieval with Animation}
+The \texttt{toggle\_textbox()} method in \texttt{SlideBox} handles state transitions:
+
+\begin{lstlisting}[language=Python, caption={Code retrieval with animation}]
+def toggle_textbox(self):
+    # Check connection
+    if self.parent_page and not self.parent_page.is_connected and \
+       not self.parent_page.allow_offline_mode:
+        self.parent_page.show_connection_lost()
+        return
+    ...
+    anim.finished.connect(after_close)
+\end{lstlisting}
+
+\textbf{Complex State Handling:}
+\begin{itemize}
+    \item Connection check before interaction
+    \item Expand/collapse animation (0→300 or 300→0)
+    \item Callback execution after animation
+    \item Error recovery for disconnection
+    \item Updates UI and clipboard with snackbar feedback
+\end{itemize}
+
+\subsubsection{Connection Monitoring Thread}
+
+\begin{lstlisting}[language=Python, caption={Background thread for disconnection detection}]
+def monitor_connection(self):
+    while not self.stop_monitoring:
+        try:
+            if self.uart and self.uart.ser:
+                if not self.uart.ser.is_open:
+                    self.connection_lost_signal.emit()
+                    break
+                try:
+                    self.uart.ser.in_waiting
+                except Exception as e:
+                    self.connection_lost_signal.emit()
+                    break
+            threading.Event().wait(0.5)
+        except Exception as e:
+            self.connection_lost_signal.emit()
+            break
+\end{lstlisting}
+
+\textbf{Thread Safety Considerations:}
+\begin{itemize}
+    \item Uses \texttt{pyqtSignal()} for GUI-safe communication
+    \item Non-blocking wait for clean thread exit
+    \item Checks both \texttt{is\_open} and port accessibility
+    \item Graceful exit using \texttt{stop\_monitoring} flag
+\end{itemize}
+
+\subsubsection{Custom Paint Event for Paper Tab}
+
+\begin{lstlisting}[language=Python, caption={Custom paint event for COPY tab}]
+def paintEvent(self, event):
+    painter = QPainter(self)
+    transform = QTransform()
+    transform.shear(0.05, 0)
+    painter.setTransform(transform)
+    painter.fillRect(self.rect(), QColor("#87A19E"))
+    painter.resetTransform()
+    painter.setPen(QColor("#FAFAF0"))
+    font = QFont()
+    font.setBold(True)
+    font.setPointSize(10)
+    painter.setFont(font)
+    painter.drawText(self.rect().adjusted(0,4,0,0), 
+                     Qt.AlignHCenter | Qt.AlignTop, "COPY")
+\end{lstlisting}
+
+\textbf{Visual Effect Breakdown:}
+\begin{itemize}
+    \item Shear transform for tilt
+    \item Reset transform before drawing text
+    \item Color scheme: teal (#87A19E) with cream text (#FAFAF0)
+    \item Text positioned 4px down for balance
+\end{itemize}
+
+% ============================================
+\subsection{STM32 Embedded Implementation (C)}
+
+\subsubsection{Interrupt-Driven UART Reception}
+
+\begin{lstlisting}[language=C, caption={UART RX Callback}]
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1)
+    {
+        if (rxByte == '\n' || rxByte == '\r')
+        {
+            rxBuffer[rxIndex] = '\0';
+            stringReady = 1;
+        }
+        else
+        {
+            if (rxIndex < RX_SIZE - 1)
+                rxBuffer[rxIndex++] = rxByte;
+        }
+        HAL_UART_Receive_IT(&huart1, &rxByte, 1);
+    }
+}
+\end{lstlisting}
+
+\textbf{Design Rationale:}
+\begin{itemize}
+    \item Single-byte reception, line-buffered
+    \item Overflow protection with bounds checking
+    \item Re-arms interrupt after each byte
+    \item Volatile flag alerts main loop
+\end{itemize}
+
+\subsubsection{LED Pattern Controller Implementation}
+
+\begin{lstlisting}[language=C, caption={Non-blocking LED pattern controller}]
+void update_led_patterns(void)
+{
+    uint32_t now = HAL_GetTick();
+    uint32_t dt = now - led_last_tick;
+    switch (led_state) {
+        case LED_STATE_WAITING:
+            led_interval = 600;
+            if (dt >= led_interval) {
+                led_last_tick = now;
+                led_phase = (led_phase + 1) & 1;
+                set_leds_mask(led_phase ? 0b10101010 : 0b01010101);
+            }
+            break;
+        ...
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=C, caption={Helper function for LED mask}]
+static inline void set_leds_mask(uint8_t mask)
+{
+    for (int i = 0; i < 8; ++i) {
+        HAL_GPIO_WritePin(GPIOB, (1 << i), 
+                         (mask & (1 << i)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    }
+}
+\end{lstlisting}
+
+\subsubsection{Command Parser with Error Handling}
+
+\begin{lstlisting}[language=C, caption={Robust command parser}]
+void handle(char* Msg){
+    while (*Msg==' ' || *Msg=='\t') Msg++;
+    int mlen = strlen(Msg);
+    while (mlen>0 && (Msg[mlen-1]=='\r'||Msg[mlen-1]=='\n'||Msg[mlen-1]==' '))
+        Msg[--mlen]='\0';
+    if (strcmp(Msg,"CONNECT")==0) { ... }
+    if (strncmp(Msg,"GET_CODE",8)==0){ ... }
+    if (strncmp(Msg,"Code ",5)==0){ ... }
+}
+\end{lstlisting}
+
+\textbf{Robust Parsing Features:}
+\begin{itemize}
+    \item Trims whitespace
+    \item Bounds checking
+    \item Format validation with \texttt{sscanf}
+    \item Buffer safety with explicit null termination
+    \item Sends descriptive error messages
+\end{itemize}
+
+\subsubsection{Button Debouncing with Timestamps}
+
+\begin{lstlisting}[language=C, caption={Time-based debounce for buttons}]
+#define DEBOUNCE_DELAY 300
+uint32_t lastInterruptTime[4] = {0};
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    uint32_t currentTime = HAL_GetTick();
+    if(GPIO_Pin==GPIO_PIN_0 && (currentTime-lastInterruptTime[0])>DEBOUNCE_DELAY){
+        lastInterruptTime[0]=currentTime;
+        char msg[]="BTN0\r\n";
+        HAL_UART_Transmit(&huart1,(uint8_t*)msg,strlen(msg),HAL_MAX_DELAY);
+    }
+}
+\end{lstlisting}
+
+\subsubsection{ADC Continuous Conversion}
+
+\begin{lstlisting}[language=C, caption={Ping-pong ADC reading}]
+void ADC_IRQHandler(void)
+{
+    if (ADC1->SR & ADC_SR_EOC)
+    {
+        static uint8_t current_channel = 5;
+        uint16_t value = ADC1->DR;
+        if (current_channel==5){ pot0_value=value; current_channel=6; ADC1_Start(6); }
+        else{ pot1_value=value; current_channel=5; ADC1_Start(5); }
+    }
+}
+\end{lstlisting}
+
+% ============================================
+\subsection{Challenges and Solutions}
+\begin{itemize}
+    \item Animation during network I/O: moved to separate function, brief freeze acceptable.
+    \item Clipboard access from paper tab: used \texttt{QApplication.clipboard()}.
+    \item Connection loss during code save: wrap UART calls in try-except.
+    \item LED timing without blocking: use \texttt{HAL\_GetTick()}.
+    \item C string parsing: bounds checking, width specifiers, explicit null termination.
+\end{itemize}
+
+
+\newpage
+\section{Validation and Performance}
+% TODO: Summarize testing, include video reference.
+\paragraph{}
+A validation and performance demonstration was conducted to verify the operational integrity of the Dongle Lock system. The accompanying video illustrates the full sequence of operations, including the initialization of UART communication between the PC-based PyQt5 application and the STM32 microcontroller, successful code transmission, storage, retrieval, and disconnection processes. The system demonstrates consistent responsiveness, stable serial communication, and correct execution of all intended functions. This confirms that the implemented design meets its functional and performance objectives under normal operating conditions.
+Note: The validation and performance demonstration can be found through this link \url{https://youtu.be/dxoAn3kuOOA}
+
+\newpage
+\section{Conclusion}
+
+The Dongle Lock project was successful in achieving its core objectives. The PC GUI reliably establishes and manages serial communication with the STM32 dongle, allowing users to store and retrieve up to three access codes. Clipboard integration, visual feedback through snackbar notifications, and smooth animations provide a professional and user-friendly interface. On the embedded side, the STM32 firmware processes commands efficiently over UART, stores multiple access codes safely, updates the LCD display, and provides clear LED status indicators. All required deliverables, including connection management, code handling, and protocol implementation, have been fully met.  
+
+Beyond the core requirements, additional features such as multi-page navigation, offline mode, real-time connection monitoring, button interrupts, ADC readings, and advanced UI/UX elements demonstrate robust system design, modular architecture, and attention to user experience. These enhancements contribute to the system’s reliability, maintainability, and overall polish.
+
+However, in terms of practical real-world application, the current Dongle Lock has limited usefulness. It is restricted to a single machine, lacks any security measures, and supports only a small number of codes. For the device to be truly valuable, it would require robust security features such as password-protected access, encrypted communication between PC and STM, session management across multiple machines, and expanded code storage capacity. These improvements would address its current limitations and make it suitable for handling sensitive operations.
+
+In summary, while the current implementation is primarily an educational demonstration of embedded-to-PC communication, it successfully showcases the integration of hardware and software, implements a professional-quality GUI, and provides a strong foundation for a secure and practical Dongle Lock system in future iterations.
+
+
+\newpage
+\section*{References}
+\begin{itemize}
+    \item PyQt5 Documentation – \url{https://www.riverbankcomputing.com/software/pyqt/}
+    \item STM32CubeIDE User Manual – STMicroelectronics
+    \item HAL Library Reference – STMicroelectronics
+\end{itemize}
+
+
+\section*{Links}
+\begin{itemize}
+    \item GitHub Repository: \url{https://github.com/Theletsane/Dongle-lock.git}
+    \item Validation Video (YouTube): \url{https://youtu.be/dxoAn3kuOOA}
+\end{itemize}
+
+\newpage
+\appendices
+\section{Source Code}
+
+% ---------------------------------
+\subsection{main.c}
+\lstinputlisting[language=C, caption={STM32 main.c file}]{C:/Users/thele/OneDrive/Desktop/Dongle-lock/Dongle-lock/STM_Controller/Core/Src/main.c}
+
+% ---------------------------------
+\subsection{HomePage.py}
+\lstinputlisting[language=Python, caption={PC GUI HomePage.py}]{C:/Users/thele/OneDrive/Desktop/Dongle-lock/Dongle-lock/GUI_Controller/HomePage.py}
+
+% ---------------------------------
+\subsection{Connect.py}
+\lstinputlisting[language=Python, caption={PC GUI Connect.py}]{C:/Users/thele/OneDrive/Desktop/Dongle-lock/Dongle-lock/GUI_Controller/Connect.py}
+
+% ---------------------------------
+\subsection{QuickDisconnect.py}
+\lstinputlisting[language=Python, caption={PC GUI QuickDisconnect.py}]{C:/Users/thele/OneDrive/Desktop/Dongle-lock/Dongle-lock/GUI_Controller/QuickDisconnect.py}
+
+% ---------------------------------
+\subsection{Disconnect.py}
+\lstinputlisting[language=Python, caption={PC GUI Disconnect.py}]{C:/Users/thele/OneDrive/Desktop/Dongle-lock/Dongle-lock/GUI_Controller/Disconnect.py}
+
+\end{document}
